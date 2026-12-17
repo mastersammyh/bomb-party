@@ -8,6 +8,7 @@
 <meta name="theme-color" content="#1a1e26">
 <link rel="apple-touch-icon" href="https://mastersammyh.github.io/outlaw-hunter/icon-180.png">
 <link rel="icon" href="https://mastersammyh.github.io/outlaw-hunter/icon-192.png">
+<link rel="manifest" href="manifest.json">
 <title>무법자 폭탄 돌리기</title>
 <style>
 input,textarea{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
@@ -59,6 +60,7 @@ input:focus-visible,.ub:focus-visible,#quit:focus-visible{outline:3px solid #ffb
    <button class="ub wide" id="create">🏠 새 방 만들기</button>
    <div class="or">또는 친구 방에 참가</div>
    <div class="row"><input id="code" maxlength="4" inputmode="numeric" pattern="[0-9]*" placeholder="0000" autocomplete="off" enterkeyhint="go"><button class="ub blue" id="join">참가</button></div>
+   <button class="ub dark wide" id="solo" style="margin-top:14px">🎯 혼자 연습하기 (봇 2명)</button>
    <p class="msg" id="hmsg"></p>
    <ul class="rules">
     <li><span>💣</span><span>폭탄이 오면 위에 나온 색 케이블을 순서대로 잘라 다음 사람에게 넘겨요</span></li>
@@ -150,7 +152,7 @@ function drawWire(w,cut){
 function nearestWire(rows,cutSet,p){let best=null,bd=19;for(const w of rows){if(cutSet.has(w.c))continue;for(let k=0;k<=48;k++){const t=k/48,q=wpt(w,t),d=Math.hypot(q.x-p.x,q.y-p.y);if(d<bd){bd=d;best={w,t};}}}return best;}
 
 /* ---------- 상태 ---------- */
-let time=0,R=null,code=null,uid=null,fb=null,offset=0,bestRtt=1e9,ping=null,unsub=null,hbTimer=null;
+let SOLO=false,fbUid=null,time=0,R=null,code=null,uid=null,fb=null,offset=0,bestRtt=1e9,ping=null,unsub=null,hbTimer=null;
 let nick='';try{nick=localStorage.getItem('outlawNick')||'';}catch(e){}
 const NONAME='익명 총잡이';
 let parts=[],pops=[],shake=0,flashBad=0,wflash=0;
@@ -169,11 +171,11 @@ function show(id){for(const s of['home','lobby','end'])$(s).hidden=s!==id;$('qui
 function syncScreens(){
  if(!R){show('home');return;}
  if(R.state==='lobby'){show('lobby');renderLobby();}
- else if(R.state==='end'){show('end');$('emsg').textContent=iAmBoss()?'다시 하면 대기실로 돌아가요':'누구나 다시 하기를 누를 수 있어요';}
+ else if(R.state==='end'){show('end');$('emsg').textContent=SOLO?'다시 하면 봇들과 새 판을 시작해요':iAmBoss()?'다시 하면 대기실로 돌아가요':'누구나 다시 하기를 누를 수 있어요';}
  else show(null);
 }
 function renderLobby(){
- $('lcode').textContent=code;const P=players(),ul=$('plist');ul.textContent='';
+ $('lcode').textContent=code;$('share').hidden=SOLO;const P=players(),ul=$('plist');ul.textContent='';
  const list=Object.entries(P).sort((a,b)=>a[1].seat-b[1].seat);
  for(let i=0;i<6;i++){const li=document.createElement('li');const e=list[i];
   if(e){const [u,p]=e,dot=document.createElement('span');dot.className='dot';dot.style.background=SEATC[p.seat%6];const nm=document.createElement('span');nm.textContent=p.nick||NONAME;const tg=document.createElement('span');tg.className='tag';tg.textContent=(u===R.host?'👑 방장':'')+(u===uid?' (나)':'');li.append(dot,nm,tg);if(u===uid)li.className='me';if(est()-ms(p.hb)>45000)li.classList.add('off');}
@@ -192,28 +194,28 @@ async function initFb(){
  const cfg={apiKey:"AIzaSyDbIs3oD-LuA8SdimXtCNW86wbtnwYL8ak",authDomain:"dino-jump-20c4a.firebaseapp.com",projectId:"dino-jump-20c4a",storageBucket:"dino-jump-20c4a.firebasestorage.app",messagingSenderId:"526454671822",appId:"1:526454671822:web:20faf218c65f14be32039f"};
  const [{initializeApp},{getAuth,signInAnonymously},FF]=await Promise.all([import(B+'firebase-app.js'),import(B+'firebase-auth.js'),import(B+'firebase-firestore.js')]);
  const app=initializeApp(cfg,'party');const cred=await signInAnonymously(getAuth(app));
- F=FF;fs=F.getFirestore(app);uid=cred.user.uid;fb=true;
+ F=FF;fs=F.getFirestore(app);fbUid=cred.user.uid;if(!SOLO)uid=fbUid;fb=true;
 }
-const ref=c=>F.doc(fs,ROOMS,c);
+const ref=c=>SOLO?null:F.doc(fs,ROOMS,c);
 const errMsg=e=>(e&&e.code==='permission-denied')?'서버가 방 만들기를 막고 있어요 (권한 설정 필요)':'연결이 불안정해요. 다시 시도해 주세요';
 async function createRoom(){
  for(let i=0;i<8;i++){
   const c=String(Math.floor(1000+Math.random()*9000));
   const ok=await F.runTransaction(fs,async tx=>{const s=await tx.get(ref(c));if(s.exists()&&Date.now()-ms(s.data().updatedAt)<3*3600e3)return false;
-   tx.set(ref(c),{host:uid,state:'lobby',players:{[uid]:{nick:nick||NONAME,seat:0,alive:true,hb:F.serverTimestamp()}},order:[],round:0,turnId:0,updatedAt:F.serverTimestamp()});return true;});
+   tx.set(ref(c),{host:uid,state:'lobby',players:{[uid]:{nick:nick||NONAME,seat:0,alive:true,hb:NOW()}},order:[],round:0,turnId:0,updatedAt:NOW()});return true;});
   if(ok)return c;
  }
  throw new Error('busy');
 }
 async function joinRoom(c){
  return F.runTransaction(fs,async tx=>{const s=await tx.get(ref(c));if(!s.exists())return'none';const d=s.data(),P=d.players||{};
-  if(P[uid]){tx.update(ref(c),{['players.'+uid+'.nick']:nick||NONAME,['players.'+uid+'.hb']:F.serverTimestamp(),updatedAt:F.serverTimestamp()});return'ok';}
+  if(P[uid]){tx.update(ref(c),{['players.'+uid+'.nick']:nick||NONAME,['players.'+uid+'.hb']:NOW(),updatedAt:NOW()});return'ok';}
   if(Object.keys(P).length>=6)return'full';
   const used=new Set(Object.values(P).map(p=>p.seat));let seat=0;while(used.has(seat))seat++;
-  tx.update(ref(c),{['players.'+uid]:{nick:nick||NONAME,seat,alive:d.state==='lobby',late:d.state!=='lobby',hb:F.serverTimestamp()},updatedAt:F.serverTimestamp()});return'ok';});
+  tx.update(ref(c),{['players.'+uid]:{nick:nick||NONAME,seat,alive:d.state==='lobby',late:d.state!=='lobby',hb:NOW()},updatedAt:NOW()});return'ok';});
 }
 function enterRoom(c){
- code=c;try{history.replaceState(null,'','?room='+c);}catch(e){}
+ code=c;try{if(!SOLO)history.replaceState(null,'','?room='+c);}catch(e){}
  if(unsub)unsub();
  unsub=F.onSnapshot(ref(c),{includeMetadataChanges:false},snap=>{
   if(!snap.exists()){leaveLocal('방이 사라졌어요');return;}
@@ -224,48 +226,75 @@ function enterRoom(c){
  },e=>{toast('연결이 끊겼어요');});
  heartbeat();clearInterval(hbTimer);hbTimer=setInterval(heartbeat,15000);
 }
-function heartbeat(){if(!code)return;const prev=R&&R.players&&R.players[uid]?ms(R.players[uid].hb):0;ping={t0:Date.now(),prev};F.updateDoc(ref(code),{['players.'+uid+'.hb']:F.serverTimestamp()}).catch(()=>{});}
-function leaveLocal(m){if(unsub)unsub();unsub=null;clearInterval(hbTimer);R=null;code=null;try{history.replaceState(null,'',location.pathname);}catch(e){}syncScreens();if(m)$('hmsg').textContent=m;}
+function heartbeat(){if(!code)return;const prev=R&&R.players&&R.players[uid]?ms(R.players[uid].hb):0;ping={t0:Date.now(),prev};F.updateDoc(ref(code),{['players.'+uid+'.hb']:NOW()}).catch(()=>{});}
+function leaveLocal(m){if(SOLO){SOLO=false;uid=fbUid;clearTimeout(botT);}if(unsub)unsub();unsub=null;clearInterval(hbTimer);R=null;code=null;try{history.replaceState(null,'',location.pathname);}catch(e){}syncScreens();if(m)$('hmsg').textContent=m;}
 async function leaveRoom(){
- const c=code;leaveLocal();if(!c)return;
+ const c=code,wasSolo=SOLO;leaveLocal();if(!c||wasSolo)return;
  try{await F.runTransaction(fs,async tx=>{const s=await tx.get(ref(c));if(!s.exists())return;const d=s.data(),P=d.players||{};if(!P[uid])return;
-  const rest=Object.keys(P).filter(u=>u!==uid);const upd={['players.'+uid]:F.deleteField(),updatedAt:F.serverTimestamp()};
+  const rest=Object.keys(P).filter(u=>u!==uid);const upd={['players.'+uid]:F.deleteField(),updatedAt:NOW()};
   if(d.host===uid&&rest.length)upd.host=rest[0];tx.update(ref(c),upd);});}catch(e){}
+}
+
+
+/* ---------- 혼자 연습 (서버 없이 봇 2명과) ---------- */
+const ts=v=>({toMillis:()=>v});
+function NOW(){return SOLO?ts(est()):F.serverTimestamp();}
+function clone(o){if(o===null||typeof o!=='object')return o;if(typeof o.toMillis==='function')return o;if(Array.isArray(o))return o.map(clone);const r={};for(const k in o)r[k]=clone(o[k]);return r;}
+function applyUpd(d,u){for(const k in u){const ps=k.split('.');let o=d;for(let i=0;i<ps.length-1;i++){if(typeof o[ps[i]]!=='object'||o[ps[i]]===null)o[ps[i]]={};o=o[ps[i]];}o[ps[ps.length-1]]=u[k];}return d;}
+async function TX(fn){
+ if(!SOLO)return F.runTransaction(fs,fn);
+ let up=null;const tx={get:async()=>({exists:()=>!!R,data:()=>clone(R)}),update:(r,u)=>{up=u;},set:(r,v)=>{up={__set:v};}};
+ const res=await fn(tx);if(up&&SOLO)onRoom(up.__set||applyUpd(clone(R),up));return res;
+}
+let botT=null,botTid=-1;
+function startSolo(){
+ initAudio();SOLO=true;uid='me';code='연습';const t=ts(Date.now());
+ R=null;lastState=null;lastTid=-1;boomTry=-1;nextTry=-1;
+ onRoom({host:'me',state:'lobby',players:{me:{nick:nick||'나',seat:0,alive:true,hb:t},cpu1:{nick:'보안관 봇',seat:1,alive:true,hb:t},cpu2:{nick:'카우보이 봇',seat:2,alive:true,hb:t}},order:[],round:0,turnId:0,updatedAt:t});
+ startGame();
+}
+function botWatch(){
+ if(!SOLO||!R||R.state!=='play'||!String(R.holder).startsWith('cpu')||botTid===R.turnId)return;
+ const tid=botTid=R.turnId,who=R.holder;
+ clearTimeout(botT);botT=setTimeout(()=>{TX(async tx=>{const s=await tx.get();const d=s.data();if(d.state!=='play'||d.turnId!==tid||d.holder!==who)return;
+  const used=est()-ms(d.turnAt);if(used>=d.fuseLeft){tx.update(null,boomUpd(d));return;}
+  if(Math.random()<0.2){tx.update(null,{fuseLeft:d.fuseLeft-3000,miss:(d.miss||0)+1});botTid=-1;return;}
+  const nx=nextAlive(d,who);tx.update(null,{holder:nx,passFrom:who,turnId:tid+1,turnAt:NOW(),fuseLeft:Math.max(1500,d.fuseLeft-used),seed:newSeed(),step:0,cuts:[],miss:0});});},rnd(1300,3200));
 }
 
 /* ---------- 게임 진행 (트랜잭션) ---------- */
 const newSeed=()=>Math.floor(Math.random()*2e9)+1;
-function roundFields(d,round,holder){return{state:'play',round,holder,turnId:(d.turnId||0)+1,turnAt:F.serverTimestamp(),fuseLeft:Math.round(rnd(22000,34000)),seed:newSeed(),step:0,cuts:[],miss:0,passFrom:null,updatedAt:F.serverTimestamp()};}
+function roundFields(d,round,holder){return{state:'play',round,holder,turnId:(d.turnId||0)+1,turnAt:NOW(),fuseLeft:Math.round(rnd(22000,34000)),seed:newSeed(),step:0,cuts:[],miss:0,passFrom:null,updatedAt:NOW()};}
 function nextAlive(d,from){const o=d.order||[],P=d.players||{};let i=o.indexOf(from);for(let k=1;k<=o.length;k++){const u=o[(i+k+o.length)%o.length];if(P[u]&&P[u].alive&&u!==from)return u;}return null;}
 async function startGame(){
- await F.runTransaction(fs,async tx=>{const s=await tx.get(ref(code));const d=s.data();if(d.state!=='lobby')return;const P=d.players||{},us=Object.keys(P);if(us.length<2)return;
+ await TX(async tx=>{const s=await tx.get(ref(code));const d=s.data();if(d.state!=='lobby')return;const P=d.players||{},us=Object.keys(P);if(us.length<2)return;
   const order=shuf(us.slice()),upd={order,host:P[d.host]?d.host:uid};for(const u of us){upd['players.'+u+'.alive']=true;upd['players.'+u+'.late']=false;}
   Object.assign(upd,roundFields(d,1,order[Math.floor(Math.random()*order.length)]));tx.update(ref(code),upd);});
 }
-function boomUpd(d){const h=d.holder,upd={state:'boom',boomUid:h,boomNick:nameOf(h,d),boomAt:F.serverTimestamp(),updatedAt:F.serverTimestamp()};if((d.players||{})[h])upd['players.'+h+'.alive']=false;return upd;}
+function boomUpd(d){const h=d.holder,upd={state:'boom',boomUid:h,boomNick:nameOf(h,d),boomAt:NOW(),updatedAt:NOW()};if((d.players||{})[h])upd['players.'+h+'.alive']=false;return upd;}
 async function cutWire(tid,c,t,ok,nt){
- await F.runTransaction(fs,async tx=>{const s=await tx.get(ref(code));const d=s.data();if(d.state!=='play'||d.turnId!==tid||d.holder!==uid)return;
+ await TX(async tx=>{const s=await tx.get(ref(code));const d=s.data();if(d.state!=='play'||d.turnId!==tid||d.holder!==uid)return;
   const used=est()-ms(d.turnAt);
   if(used>=d.fuseLeft){tx.update(ref(code),boomUpd(d));return;}
-  if(!ok){tx.update(ref(code),{fuseLeft:d.fuseLeft-3000,miss:(d.miss||0)+1,updatedAt:F.serverTimestamp()});return;}
+  if(!ok){tx.update(ref(code),{fuseLeft:d.fuseLeft-3000,miss:(d.miss||0)+1,updatedAt:NOW()});return;}
   const step=(d.step||0)+1,cuts=[...(d.cuts||[]),{c,t}];
   if(step<nt){tx.update(ref(code),{step,cuts});return;}
   const nx=nextAlive(d,uid);
-  if(!nx){tx.update(ref(code),{state:'end',winner:uid,winnerNick:nameOf(uid,d),updatedAt:F.serverTimestamp()});return;}
-  tx.update(ref(code),{holder:nx,passFrom:uid,turnId:tid+1,turnAt:F.serverTimestamp(),fuseLeft:Math.max(1500,d.fuseLeft-used),seed:newSeed(),step:0,cuts:[],miss:0,updatedAt:F.serverTimestamp()});});
+  if(!nx){tx.update(ref(code),{state:'end',winner:uid,winnerNick:nameOf(uid,d),updatedAt:NOW()});return;}
+  tx.update(ref(code),{holder:nx,passFrom:uid,turnId:tid+1,turnAt:NOW(),fuseLeft:Math.max(1500,d.fuseLeft-used),seed:newSeed(),step:0,cuts:[],miss:0,updatedAt:NOW()});});
 }
 async function tryBoom(tid){
- await F.runTransaction(fs,async tx=>{const s=await tx.get(ref(code));const d=s.data();if(d.state!=='play'||d.turnId!==tid)return;if(est()<ms(d.turnAt)+d.fuseLeft-300)return;tx.update(ref(code),boomUpd(d));});
+ await TX(async tx=>{const s=await tx.get(ref(code));const d=s.data();if(d.state!=='play'||d.turnId!==tid)return;if(est()<ms(d.turnAt)+d.fuseLeft-300)return;tx.update(ref(code),boomUpd(d));});
 }
 async function nextRound(tid){
- await F.runTransaction(fs,async tx=>{const s=await tx.get(ref(code));const d=s.data();if(d.state!=='boom'||d.turnId!==tid)return;
+ await TX(async tx=>{const s=await tx.get(ref(code));const d=s.data();if(d.state!=='boom'||d.turnId!==tid)return;
   const al=aliveOrder(d);
-  if(al.length<=1){tx.update(ref(code),{state:'end',winner:al[0]||null,winnerNick:al[0]?nameOf(al[0],d):'',updatedAt:F.serverTimestamp()});return;}
+  if(al.length<=1){tx.update(ref(code),{state:'end',winner:al[0]||null,winnerNick:al[0]?nameOf(al[0],d):'',updatedAt:NOW()});return;}
   const h=(d.players||{})[d.boomUid]?nextAlive(d,d.boomUid):al[Math.floor(Math.random()*al.length)];
   tx.update(ref(code),roundFields(d,(d.round||1)+1,h));});
 }
 async function rematch(){
- await F.runTransaction(fs,async tx=>{const s=await tx.get(ref(code));const d=s.data();if(d.state!=='end')return;const P=d.players||{},upd={state:'lobby',round:0,holder:null,order:[],updatedAt:F.serverTimestamp()};
+ await TX(async tx=>{const s=await tx.get(ref(code));const d=s.data();if(d.state!=='end')return;const P=d.players||{},upd={state:'lobby',round:0,holder:null,order:[],updatedAt:NOW()};
   if(!P[d.host]||est()-ms(P[d.host].hb)>45000)upd.host=uid;for(const u of Object.keys(P)){upd['players.'+u+'.alive']=true;upd['players.'+u+'.late']=false;}tx.update(ref(code),upd);});
 }
 
@@ -307,7 +336,8 @@ function tap(p){
 /* 시간 감시: 방장이 폭발·다음 라운드를 처리하고, 방장이 없으면 다른 사람이 대신 */
 let boomTry=-1,nextTry=-1;
 function watch(){
- if(!R||!fb)return;
+ botWatch();
+ if(!R||(!fb&&!SOLO))return;
  if(R.state==='play'){const dl=ms(R.turnAt)+R.fuseLeft,late=est()-dl;
   if(boomTry!==R.turnId&&(late>=0&&(iAmBoss()||R.holder===uid)||late>2500)){boomTry=R.turnId;tryBoom(R.turnId).catch(()=>{boomTry=-1;});}}
  if(R.state==='boom'){const t=est()-ms(R.boomAt);if(nextTry!==R.turnId&&(t>3600&&iAmBoss()||t>7000)){nextTry=R.turnId;nextRound(R.turnId).catch(()=>{nextTry=-1;});}}
@@ -439,13 +469,14 @@ $('create').addEventListener('click',async()=>{initAudio();if(needNick()||!ready
 async function doJoin(c){if(!/^\d{4}$/.test(c)){$('hmsg').textContent='방 코드 4자리를 넣어 주세요';return;}if(needNick()||!ready())return;$('hmsg').textContent='들어가는 중…';
  try{const r=await joinRoom(c);if(r==='ok'){$('hmsg').textContent='';enterRoom(c);}else $('hmsg').textContent=r==='full'?'방이 꽉 찼어요 (최대 6명)':'그런 방이 없어요. 코드를 확인해 주세요';}catch(e){$('hmsg').textContent=errMsg(e);}}
 $('join').addEventListener('click',()=>{initAudio();doJoin($('code').value);});
+$('solo').addEventListener('click',startSolo);
 $('share').addEventListener('click',async()=>{const url=location.origin+location.pathname+'?room='+code,t='💣 무법자 폭탄 돌리기 방 '+code+'! 같이 하자 👉 ';
  try{if(navigator.share){await navigator.share({title:'무법자 폭탄 돌리기',text:t,url});return;}}catch(e){if(e&&e.name==='AbortError')return;}
  try{await navigator.clipboard.writeText(t+url);toast('링크를 복사했어요! 카톡에 붙여넣기 하세요');}catch(e){toast('방 코드 '+code+'를 친구에게 알려 주세요');}});
 $('start').addEventListener('click',()=>{initAudio();startGame().catch(e=>toast(errMsg(e)));});
 $('leave').addEventListener('click',leaveRoom);$('leave2').addEventListener('click',leaveRoom);
-$('quit').addEventListener('click',()=>{if(confirm('방에서 나갈까요?'))leaveRoom();});
-$('again').addEventListener('click',()=>{initAudio();rematch().catch(e=>toast(errMsg(e)));});
+$('quit').addEventListener('click',()=>{if(SOLO||confirm('방에서 나갈까요?'))leaveRoom();});
+$('again').addEventListener('click',()=>{initAudio();if(SOLO){startSolo();return;}rematch().catch(e=>toast(errMsg(e)));});
 document.addEventListener('touchmove',e=>{if(e.target.tagName!=='INPUT')e.preventDefault();},{passive:false});
 document.addEventListener('gesturestart',e=>e.preventDefault());
 setInterval(()=>{if(R&&R.state==='lobby')renderLobby();},5000);
@@ -455,6 +486,8 @@ let fbErr='';
 resize();syncScreens();requestAnimationFrame(frame);
 const qroom=(new URLSearchParams(location.search).get('room')||'').replace(/\D/g,'').slice(0,4);
 if(qroom)$('code').value=qroom;
+if(new URLSearchParams(location.search).has('solo'))setTimeout(startSolo,300);
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 initFb().then(()=>{if(qroom&&nick)doJoin(qroom);else if(qroom)$('hmsg').textContent='이름을 적고 참가를 눌러요';}).catch(e=>{console.warn(e);fbErr='서버에 연결하지 못했어요. 인터넷을 확인해 주세요';$('hmsg').textContent=fbErr;});
 </script>
 </body>
