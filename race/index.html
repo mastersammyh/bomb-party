@@ -301,7 +301,7 @@ function botStep(dt){
   const b=bots[u]||(bots[u]={d:0,v:0,air:0,stun:0,rate:u==='cpu1'?7.5:6.5,acc:0,skill:u==='cpu1'?0.85:0.7,hs:hurdles(R.seed),hi:0,sent:0,crash:0});
   if(b.stun>0)b.stun-=dt;else{b.acc+=dt*b.rate*(0.85+Math.random()*0.3);while(b.acc>=1){b.acc--;b.v=Math.min(VMAX,b.v+TAP_V);}}
   b.v*=Math.exp(-DECAY*dt);if(grabbed(u))b.v=Math.min(b.v,GRAB_V);if(b.air>0)b.air-=dt;
-  if(!b.cd||est()>b.cd){for(const o of R.order){if(o===u)continue;const op=R.players[o]||{};if(op.fin!=null||grabbed(o))continue;const od=o===uid?me.d:(bots[o]?bots[o].d:posOf(o));const dd=od-b.d;if(dd>-1&&dd<GRAB_RANGE&&Math.random()<dt*0.6){b.cd=est()+GRAB_CD+1500;writeP(o,{gr:est()+GRAB_T,grBy:u});break;}}}
+  if(!b.cd||est()>b.cd){for(const o of R.order){if(o===u)continue;const op=R.players[o]||{};if(op.fin!=null||grabbed(o))continue;const od=o===uid?me.d:(bots[o]?bots[o].d:posOf(o));const dd=od-b.d;if(dd>-1&&dd<GRAB_RANGE&&Math.random()<dt*1.5){b.cd=est()+GRAB_CD+1500;writeP(o,{gr:est()+GRAB_T,grBy:u});break;}}}
   const h=b.hs[b.hi];if(h!=null&&b.air<=0&&b.stun<=0&&h-b.d<b.v*0.3&&h-b.d>0&&!b.decided){b.decided=true;if(Math.random()<b.skill)b.air=JUMP_T;}
   const nd=b.d+b.v*dt;if(h!=null&&b.d<h&&nd>=h){b.hi++;b.decided=false;if(b.air<=0){b.stun=STUN_T;b.v=0;b.d=h-0.3;b.crash++;continue;}}
   b.d=nd;if(b.d>=GOAL){b.d=GOAL;writeP(u,{d:GOAL,v:0,t:est(),fin:est()-startMs(),crash:b.crash});continue;}
