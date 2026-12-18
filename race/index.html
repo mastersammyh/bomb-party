@@ -251,7 +251,7 @@ async function TX(fn){
  const res=await fn(tx);if(up&&SOLO)onRoom(up.__set||applyUpd(clone(R),up));return res;
 }
 /* ---------- 달리기 대회 규칙 ---------- */
-const GOAL=100,LIMIT=60000,COUNT_MS=3000,TAP_V=0.85,VMAX=11,DECAY=1.1,JUMP_T=0.55,STUN_T=1.0,PXM=42;
+const GOAL=100,LIMIT=60000,COUNT_MS=3000,TAP_V=1.0,VMAX=11,DECAY=1.1,JUMP_T=0.55,STUN_T=1.0,PXM=42;
 const newSeed=()=>Math.floor(Math.random()*2e9)+1;
 function hurdles(seed){const r=rng(seed),h=[];let d=12+r()*6;while(d<GOAL-8){h.push(Math.round(d*10)/10);d+=9+r()*9;}return h;}
 function startMs(){return ms(R.startAt)+COUNT_MS;}
@@ -294,7 +294,7 @@ function startSolo(){
 function botStep(dt){
  if(!SOLO||!R||R.state!=='play'||est()<startMs())return;
  for(const u of R.order){if(!u.startsWith('cpu'))continue;const p=R.players[u];if(p.fin!=null)continue;
-  const b=bots[u]||(bots[u]={d:0,v:0,air:0,stun:0,rate:u==='cpu1'?7.2:6.2,acc:0,skill:u==='cpu1'?0.85:0.7,hs:hurdles(R.seed),hi:0,sent:0,crash:0});
+  const b=bots[u]||(bots[u]={d:0,v:0,air:0,stun:0,rate:u==='cpu1'?7.5:6.5,acc:0,skill:u==='cpu1'?0.85:0.7,hs:hurdles(R.seed),hi:0,sent:0,crash:0});
   if(b.stun>0)b.stun-=dt;else{b.acc+=dt*b.rate*(0.85+Math.random()*0.3);while(b.acc>=1){b.acc--;b.v=Math.min(VMAX,b.v+TAP_V);}}
   b.v*=Math.exp(-DECAY*dt);if(b.air>0)b.air-=dt;
   const h=b.hs[b.hi];if(h!=null&&b.air<=0&&b.stun<=0&&h-b.d<b.v*0.3&&h-b.d>0&&!b.decided){b.decided=true;if(Math.random()<b.skill)b.air=JUMP_T;}
@@ -395,7 +395,7 @@ function drawGame(){
  ctx.fillStyle='rgba(30,18,10,.85)';ctx.fillRect(0,0,W,56);
  const fins=(R.order||[]).filter(u=>((R.players||{})[u]||{}).fin!=null).length;
  txt((SOLO?'연습':'방 '+code)+' · 달리기 대회 · 도착 '+fins+'/'+(R.order||[]).length,16,18,13,'#ffd77a','left');
- txt(play&&now>=st?((me.fin!=null?me.fin:now-st)/1000).toFixed(2)+'초':'출발 준비',16,40,14,'#fff','left');
+ txt(R.state==='end'?'경기 끝':play&&now>=st?((me.fin!=null?me.fin:now-st)/1000).toFixed(2)+'초':'출발 준비',16,40,14,'#fff','left');
  const top=drawOverview();
  // 내 경주 장면
  const gy=540,camD=me.d-2.5,X=d=>60+(d-camD)*PXM;
