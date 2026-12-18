@@ -280,7 +280,7 @@ async function startGame(){
   const np=nPucks(order.length),pk=[];for(let i=0;i<np;i++)pk.push(spawn(i,np));
   tx.update(ref(code),{order,tm,np,host:P[d.host]?d.host:uid,state:'play',startAt:NOW(),seed:newSeed(),sc:[0,0],pk,pkAt:0,g:null,round:(d.round||0)+1,updatedAt:NOW()});});
 }
-function spawn(i,np,t){return[225+(i-(np-1)/2)*110,CY,0,0,t||0];}
+function spawn(i,np){return{x:225+(i-(np-1)/2)*110,y:CY,u:0,v:0,w:0};}
 async function rematch(){
  await TX(async tx=>{const s=await tx.get(ref(code));const d=s.data();if(d.state!=='end')return;const P=d.players||{},upd={state:'lobby',order:[],updatedAt:NOW()};
   if(!P[d.host]||est()-ms(P[d.host].hb)>45000)upd.host=uid;tx.update(ref(code),upd);});
@@ -329,7 +329,7 @@ function puckStep(dt,auth){
  if(!auth)return;
  // 골 판정 (시뮬레이션 담당만)
  pucks.forEach((p,i)=>{if(p.wait>0)return;let team=-1;if(p.y<TT-RP)team=0;else if(p.y>TB+RP)team=1;if(team<0)return;
-  const sc=[...(R.sc||[0,0])];sc[team]++;const np=pucks.length;Object.assign(p,{x:spawn(i,np)[0],y:CY,vx:0,vy:0,wait:1.2});
+  const sc=[...(R.sc||[0,0])];sc[team]++;const np=pucks.length;Object.assign(p,{x:spawn(i,np).x,y:CY,vx:0,vy:0,wait:1.2});
   const gn=((R.g&&R.g.n)||0)+1,upd={sc,g:{n:gn,t:team,by:lastToucher(p)}};
   if(sc[team]>=WIN){upd.state='end';upd.winner=team;upd.updatedAt=NOW();}
   writeRoom(upd);publish(true);});
@@ -337,17 +337,17 @@ function puckStep(dt,auth){
 function lastToucher(){return null;}
 let wallT=0;function sfxWall(p){if(Math.hypot(p.vx,p.vy)>200&&time-wallT>0.05){wallT=time;sfx('wall');}}
 function publish(force){if(SOLO||!iSim())return;const now=est();if(!force&&now-lastPkAt<120)return;lastPkAt=now;
- writeRoom({pk:pucks.map(p=>[Math.round(p.x*10)/10,Math.round(p.y*10)/10,Math.round(p.vx),Math.round(p.vy),p.wait>0?Math.round(p.wait*1000):0]),pkAt:now});}
+ writeRoom({pk:pucks.map(p=>({x:Math.round(p.x*10)/10,y:Math.round(p.y*10)/10,u:Math.round(p.vx),v:Math.round(p.vy),w:p.wait>0?Math.round(p.wait*1000):0})),pkAt:now});}
 function syncFromHost(d){
  if(!d.pk)return;
- if(pucks.length!==d.pk.length)pucks=d.pk.map(a=>({x:a[0],y:a[1],vx:a[2],vy:a[3],wait:a[4]/1000}));
+ if(pucks.length!==d.pk.length)pucks=d.pk.map(a=>({x:a.x,y:a.y,vx:a.u,vy:a.v,wait:a.w/1000}));
  if(iSim())return;
  const lag=Math.min(0.3,Math.max(0,(est()-(d.pkAt||est()))/1000));
- d.pk.forEach((a,i)=>{const p=pucks[i];const w=a[4]/1000;const tx=a[0]+a[2]*lag,ty=a[1]+a[3]*lag;
-  if(w>0){Object.assign(p,{x:a[0],y:a[1],vx:0,vy:0,wait:Math.max(0,w-lag)});return;}
+ d.pk.forEach((a,i)=>{const p=pucks[i];const w=a.w/1000;const tx=a.x+a.u*lag,ty=a.y+a.v*lag;
+  if(w>0){Object.assign(p,{x:a.x,y:a.y,vx:0,vy:0,wait:Math.max(0,w-lag)});return;}
   // 내가 방금 친 퍽은 내 화면 값을 믿음 (덜 튀게)
   if(est()-lastHit<200&&Math.hypot(p.x-tx,p.y-ty)<120)return;
-  const dd=Math.hypot(p.x-tx,p.y-ty);if(dd>70){p.x=tx;p.y=ty;}else{p.x+=(tx-p.x)*0.5;p.y+=(ty-p.y)*0.5;}p.vx=a[2];p.vy=a[3];p.wait=0;});
+  const dd=Math.hypot(p.x-tx,p.y-ty);if(dd>70){p.x=tx;p.y=ty;}else{p.x+=(tx-p.x)*0.5;p.y+=(ty-p.y)*0.5;}p.vx=a.u;p.vy=a.v;p.wait=0;});
 }
 
 /* ---------- 방 상태 변화 ---------- */
@@ -355,7 +355,7 @@ function onRoom(d){
  const prev=R;R=d;
  const n=Object.keys(d.players||{}).length;if(prev&&n>lastPlayers&&d.state==='lobby')sfx('join');lastPlayers=n;
  if(d.state==='play'||d.state==='end'){
-  if(gameSeed!==d.seed){gameSeed=d.seed;pucks=(d.pk||[]).map(a=>({x:a[0],y:a[1],vx:0,vy:0,wait:0}));const t=teamOf(uid);my={x:225,y:t===1?TT+90:TB-90,vx:0,vy:0,tx:225,ty:t===1?TT+90:TB-90,sent:0,lx:0,ly:0};lastG=d.g?d.g.n:0;for(const k in bots)delete bots[k];mallets={};}
+  if(gameSeed!==d.seed){gameSeed=d.seed;pucks=(d.pk||[]).map(a=>({x:a.x,y:a.y,vx:0,vy:0,wait:0}));const t=teamOf(uid);my={x:225,y:t===1?TT+90:TB-90,vx:0,vy:0,tx:225,ty:t===1?TT+90:TB-90,sent:0,lx:0,ly:0};lastG=d.g?d.g.n:0;for(const k in bots)delete bots[k];mallets={};}
   else if(!SOLO)syncFromHost(d);
   if(d.g&&d.g.n!==lastG){lastG=d.g.n;goalFlash=1.4;goalTeam=d.g.t;sfx(d.g.t===myTeam()?'win':'bad');vib(d.g.t===myTeam()?60:[80,40,80]);
    for(let k=0;k<24;k++)parts.push({k:'star',x:225,y:400,vx:rnd(-260,260),vy:rnd(-300,60),life:0.9,max:0.9,r:5,c:TEAMC[d.g.t]});}
