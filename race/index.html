@@ -336,6 +336,7 @@ function run(){
 function jump(){if(!running()||me.stun>0||me.air>0)return;me.air=JUMP_T;jumpFlash=0.15;sfx('jump');}
 /* 내 말 움직이기 + 시간 감시 */
 let endTry=null,lastCount=null;
+window.__dbg=()=>({me,R,state:R&&R.state});
 function stepMe(dt){
  if(!running())return;
  if(me.stun>0)me.stun=Math.max(0,me.stun-dt);
@@ -349,12 +350,11 @@ function stepMe(dt){
  if(est()-me.lastSent>(SOLO?200:600)){me.lastSent=est();writeP(uid,{d:Math.round(me.d*100)/100,v:Math.round(me.v*100)/100,t:est()});}
 }
 function watch(dt){
- botStep(dt);
+ for(let left=dt;left>1e-6;left-=1/60){const h=Math.min(1/60,left);botStep(h);if(R&&R.state==='play'&&est()>=startMs())stepMe(h);}
  if(!R||R.state!=='play'||(!fb&&!SOLO))return;
  const now=est(),st=startMs();
  if(now<st){const n=Math.ceil((st-now)/1000);if(n!==lastCount){lastCount=n;sfx('tick');}return;}
  if(lastCount!==0){lastCount=0;falseStart=0;sfx('go');}
- stepMe(dt);
  const P=R.players||{},all=(R.order||[]).every(u=>(P[u]||{}).fin!=null||(u===uid&&me.fin!=null))||now>st+LIMIT;
  if(all&&endTry!==R.seed&&(iAmBoss()||now>st+LIMIT+5000)){endTry=R.seed;setTimeout(()=>endGame(R.seed).catch(()=>{endTry=null;}),SOLO?900:1500);}
 }
@@ -464,7 +464,7 @@ function render(){
  ctx.restore();
 }
 let last=performance.now();
-function frame(now){const dt=Math.min(0.05,(now-last)/1000);last=now;update(dt);render();requestAnimationFrame(frame);}
+function frame(now){const dt=Math.min(0.5,(now-last)/1000);last=now;update(dt);render();requestAnimationFrame(frame);}
 
 /* ---------- 버튼 ---------- */
 $('nk').value=nick;
