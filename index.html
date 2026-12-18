@@ -219,7 +219,7 @@ function enterRoom(c){
  code=c;try{if(!SOLO)history.replaceState(null,'','?room='+c);}catch(e){}
  if(unsub)unsub();
  unsub=F.onSnapshot(ref(c),{includeMetadataChanges:false},snap=>{
-  if(!snap.exists()){leaveLocal('방이 사라졌어요');return;}
+  if(!snap.exists()){if(snap.metadata.fromCache)return;leaveLocal('방이 사라졌어요');return;}
   const d=snap.data({serverTimestamps:'estimate'});
   if(!(d.players||{})[uid]){leaveLocal('방에서 나왔어요');return;}
   if(ping&&!snap.metadata.hasPendingWrites){const hb=ms(snap.data().players[uid].hb);if(hb&&hb!==ping.prev){const t1=Date.now(),rtt=t1-ping.t0;if(rtt<bestRtt){bestRtt=rtt;offset=hb-(ping.t0+t1)/2;}ping=null;}}
@@ -228,7 +228,7 @@ function enterRoom(c){
  heartbeat();clearInterval(hbTimer);hbTimer=setInterval(heartbeat,15000);
 }
 function heartbeat(){if(!code)return;const prev=R&&R.players&&R.players[uid]?ms(R.players[uid].hb):0;ping={t0:Date.now(),prev};F.updateDoc(ref(code),{['players.'+uid+'.hb']:NOW()}).catch(()=>{});}
-function leaveLocal(m){if(SOLO){SOLO=false;uid=fbUid;clearTimeout(botT);}if(unsub)unsub();unsub=null;clearInterval(hbTimer);R=null;code=null;try{history.replaceState(null,'',location.pathname);}catch(e){}syncScreens();if(m)$('hmsg').textContent=m;}
+function leaveLocal(m){if(SOLO){SOLO=false;uid=fbUid;}if(unsub)unsub();unsub=null;clearInterval(hbTimer);R=null;code=null;try{history.replaceState(null,'',location.pathname);}catch(e){}syncScreens();if(m)$('hmsg').textContent=m;}
 async function leaveRoom(){
  const c=code,wasSolo=SOLO;leaveLocal();if(!c||wasSolo)return;
  try{await F.runTransaction(fs,async tx=>{const s=await tx.get(ref(c));if(!s.exists())return;const d=s.data(),P=d.players||{};if(!P[uid])return;
