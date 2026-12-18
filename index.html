@@ -65,9 +65,9 @@ input:focus-visible,.ub:focus-visible,#quit:focus-visible{outline:3px solid #ffb
    <p class="msg" id="hmsg"></p>
    <ul class="rules">
     <li><span>💣</span><span>폭탄이 오면 위에 나온 색 케이블을 순서대로 잘라 다음 사람에게 넘겨요</span></li>
-    <li><span>✂️</span><span>틀린 선을 자르면 도화선이 3초 짧아져요</span></li>
-    <li><span>❓</span><span>언제 터질지는 아무도 몰라요</span></li>
-    <li><span>💥</span><span>터질 때 들고 있으면 탈락! 마지막까지 남으면 승리</span></li>
+    <li><span>⏱</span><span>모두 20초씩 갖고 시작, 폭탄을 들고 있는 동안만 내 시간이 줄어요</span></li>
+    <li><span>✂️</span><span>틀린 선을 자르면 내 시간 -3초</span></li>
+        <li><span>💥</span><span>내 시간이 0이 되면 펑! 탈락, 마지막까지 남으면 승리</span></li>
    </ul>
   </div>
  </div>
@@ -258,34 +258,36 @@ function botWatch(){
  if(!SOLO||!R||R.state!=='play'||!String(R.holder).startsWith('cpu')||botTid===R.turnId)return;
  const tid=botTid=R.turnId,who=R.holder;
  clearTimeout(botT);botT=setTimeout(()=>{TX(async tx=>{const s=await tx.get();const d=s.data();if(d.state!=='play'||d.turnId!==tid||d.holder!==who)return;
-  const used=est()-ms(d.turnAt);if(used>=d.fuseLeft){tx.update(null,boomUpd(d));return;}
-  if(Math.random()<0.2){tx.update(null,{fuseLeft:d.fuseLeft-3000,miss:(d.miss||0)+1});botTid=-1;return;}
-  const nx=nextAlive(d,who);tx.update(null,{holder:nx,passFrom:who,turnId:tid+1,turnAt:NOW(),fuseLeft:Math.max(1500,d.fuseLeft-used),seed:newSeed(),step:0,cuts:[],miss:0});});},rnd(1300,3200));
+  const used=est()-ms(d.turnAt),tl=tLeft(d,who);if(used>=tl){tx.update(null,boomUpd(d));return;}
+  if(Math.random()<0.2){tx.update(null,{['players.'+who+'.time']:tl-MISS_MS,miss:(d.miss||0)+1});botTid=-1;return;}
+  const nx=nextAlive(d,who);tx.update(null,{['players.'+who+'.time']:tl-used,holder:nx,passFrom:who,turnId:tid+1,turnAt:NOW(),seed:newSeed(),step:0,cuts:[],miss:0});});},rnd(1300,3200));
 }
 
 /* ---------- 게임 진행 (트랜잭션) ---------- */
+const START_MS=20000,MISS_MS=3000;
+const tLeft=(d,u)=>{const p=(d.players||{})[u];return p&&typeof p.time==='number'?p.time:START_MS;};
 const newSeed=()=>Math.floor(Math.random()*2e9)+1;
-function roundFields(d,round,holder){return{state:'play',round,holder,turnId:(d.turnId||0)+1,turnAt:NOW(),fuseLeft:Math.round(rnd(22000,34000)),seed:newSeed(),step:0,cuts:[],miss:0,passFrom:null,updatedAt:NOW()};}
+function roundFields(d,round,holder){return{state:'play',round,holder,turnId:(d.turnId||0)+1,turnAt:NOW(),seed:newSeed(),step:0,cuts:[],miss:0,passFrom:null,updatedAt:NOW()};}
 function nextAlive(d,from){const o=d.order||[],P=d.players||{};let i=o.indexOf(from);for(let k=1;k<=o.length;k++){const u=o[(i+k+o.length)%o.length];if(P[u]&&P[u].alive&&u!==from)return u;}return null;}
 async function startGame(){
  await TX(async tx=>{const s=await tx.get(ref(code));const d=s.data();if(d.state!=='lobby')return;const P=d.players||{},us=Object.keys(P);if(us.length<2)return;
-  const order=shuf(us.slice()),upd={order,host:P[d.host]?d.host:uid};for(const u of us){upd['players.'+u+'.alive']=true;upd['players.'+u+'.late']=false;}
+  const order=shuf(us.slice()),upd={order,host:P[d.host]?d.host:uid};for(const u of us){upd['players.'+u+'.alive']=true;upd['players.'+u+'.late']=false;upd['players.'+u+'.time']=START_MS;}
   Object.assign(upd,roundFields(d,1,order[Math.floor(Math.random()*order.length)]));tx.update(ref(code),upd);});
 }
-function boomUpd(d){const h=d.holder,upd={state:'boom',boomUid:h,boomNick:nameOf(h,d),boomAt:NOW(),updatedAt:NOW()};if((d.players||{})[h])upd['players.'+h+'.alive']=false;return upd;}
+function boomUpd(d){const h=d.holder,upd={state:'boom',boomUid:h,boomNick:nameOf(h,d),boomAt:NOW(),updatedAt:NOW()};if((d.players||{})[h]){upd['players.'+h+'.alive']=false;upd['players.'+h+'.time']=0;}return upd;}
 async function cutWire(tid,c,t,ok,nt){
  await TX(async tx=>{const s=await tx.get(ref(code));const d=s.data();if(d.state!=='play'||d.turnId!==tid||d.holder!==uid)return;
   const used=est()-ms(d.turnAt);
-  if(used>=d.fuseLeft){tx.update(ref(code),boomUpd(d));return;}
-  if(!ok){tx.update(ref(code),{fuseLeft:d.fuseLeft-3000,miss:(d.miss||0)+1,updatedAt:NOW()});return;}
+  const tl=tLeft(d,uid);if(used>=tl){tx.update(ref(code),boomUpd(d));return;}
+  if(!ok){tx.update(ref(code),{['players.'+uid+'.time']:tl-MISS_MS,miss:(d.miss||0)+1,updatedAt:NOW()});return;}
   const step=(d.step||0)+1,cuts=[...(d.cuts||[]),{c,t}];
   if(step<nt){tx.update(ref(code),{step,cuts});return;}
   const nx=nextAlive(d,uid);
   if(!nx){tx.update(ref(code),{state:'end',winner:uid,winnerNick:nameOf(uid,d),updatedAt:NOW()});return;}
-  tx.update(ref(code),{holder:nx,passFrom:uid,turnId:tid+1,turnAt:NOW(),fuseLeft:Math.max(1500,d.fuseLeft-used),seed:newSeed(),step:0,cuts:[],miss:0,updatedAt:NOW()});});
+  tx.update(ref(code),{['players.'+uid+'.time']:tl-used,holder:nx,passFrom:uid,turnId:tid+1,turnAt:NOW(),seed:newSeed(),step:0,cuts:[],miss:0,updatedAt:NOW()});});
 }
 async function tryBoom(tid){
- await TX(async tx=>{const s=await tx.get(ref(code));const d=s.data();if(d.state!=='play'||d.turnId!==tid)return;if(est()<ms(d.turnAt)+d.fuseLeft-300)return;tx.update(ref(code),boomUpd(d));});
+ await TX(async tx=>{const s=await tx.get(ref(code));const d=s.data();if(d.state!=='play'||d.turnId!==tid)return;if(est()<ms(d.turnAt)+tLeft(d,d.holder)-300)return;tx.update(ref(code),boomUpd(d));});
 }
 async function nextRound(tid){
  await TX(async tx=>{const s=await tx.get(ref(code));const d=s.data();if(d.state!=='boom'||d.turnId!==tid)return;
@@ -311,7 +313,7 @@ function onRoom(d){
    lastTid=d.turnId;lastHolder=d.holder;seenCuts=new Map();optim=[];lastMiss=0;
   }
   for(const c of d.cuts||[])if(!seenCuts.has(c.c))seenCuts.set(c.c,{t:c.t,seen:time});
-  if((d.miss||0)>lastMiss){if(d.holder!==uid){pops.push({x:225,y:250,text:'틀렸다! 도화선 -3초',color:'#ff6a5a',life:1,size:20});}lastMiss=d.miss;}
+  if((d.miss||0)>lastMiss){if(d.holder!==uid){pops.push({x:225,y:250,text:nameOf(d.holder,d)+' 실수! -3초',color:'#ff6a5a',life:1,size:20});}lastMiss=d.miss;}
  }
  if(d.state==='boom'&&lastState!=='boom'){boomSeen=time;sfx('boom');shake=22;wflash=0.9;if(d.boomUid===uid)vib([200,80,300]);
   const p=seatPos(d.boomUid);for(let k=0;k<44;k++)parts.push({k:k%2?'spark':'dust',x:225,y:205,vx:rnd(-380,380),vy:rnd(-380,200),life:0.9,max:0.9,r:rnd(5,14),c:k%3?'#ff8a30':'#4a4038'});
@@ -339,7 +341,7 @@ let boomTry=-1,nextTry=-1;
 function watch(){
  botWatch();
  if(!R||(!fb&&!SOLO))return;
- if(R.state==='play'){const dl=ms(R.turnAt)+R.fuseLeft,late=est()-dl;
+ if(R.state==='play'){const dl=ms(R.turnAt)+tLeft(R,R.holder),late=est()-dl;
   if(boomTry!==R.turnId&&(late>=0&&(iAmBoss()||R.holder===uid)||late>2500)){boomTry=R.turnId;tryBoom(R.turnId).catch(()=>{boomTry=-1;});}}
  if(R.state==='boom'){const t=est()-ms(R.boomAt);if(nextTry!==R.turnId&&(t>3600&&iAmBoss()||t>7000)){nextTry=R.turnId;nextRound(R.turnId).catch(()=>{nextTry=-1;});}}
 }
@@ -367,6 +369,7 @@ function drawSeats(){
   txt(fit(pl?pl.nick||NONAME:'떠남',Math.min(70,W/n-4)),p.x,p.y+38,13,st==='dead'?'#7a8090':'#fff','center',null,3);
   if(isH&&!passAnim)drawBombIcon(p.x+18,p.y-16,0.9);
   if(R.state==='end'&&R.winner===u)txt('👑',p.x,p.y-34,22,'#fff');
+  else if(pl&&pl.alive){const ms_=isH?ms(R.turnAt)+tLeft(R,u)-est():tLeft(R,u),sec=Math.max(0,ms_/1000);ctx.fillStyle=isH?'rgba(160,20,10,.9)':'rgba(0,0,0,.55)';rr(p.x-22,p.y-45,44,17,8);ctx.fill();txt(sec.toFixed(1)+'초',p.x,p.y-36,11,sec<5?'#ffb0a0':'#fff');}
  }
  if(passAnim){const t=ease(passAnim.t/0.45),x=passAnim.from.x+(passAnim.to.x-passAnim.from.x)*t,y=passAnim.from.y+(passAnim.to.y-passAnim.from.y)*t-Math.sin(t*Math.PI)*40;drawBombIcon(x+18,y-16,1.1);}
 }
@@ -375,10 +378,9 @@ function drawBombBox(rem,me){
  for(let i=0;i<4;i++){ctx.fillStyle=i%2?'#b0281e':'#c8301e';rr(92+i*70,y0+12,58,94,10);ctx.fill();ctx.fillStyle='rgba(255,255,255,.15)';ctx.fillRect(100+i*70,y0+18,8,82);}
  ctx.fillStyle='#2a2a2a';ctx.fillRect(86,y0+38,278,10);ctx.fillRect(86,y0+72,278,10);
  ctx.fillStyle='#0a0a0a';rr(150,y0+26,150,64,10);ctx.fill();ctx.strokeStyle='#666';ctx.lineWidth=3;ctx.stroke();
- // 남은 시간은 비밀: 숫자가 계속 뒤섞임
- const hurry=rem<5000,blink=hurry&&Math.floor(time*8)%2;
- const s=Math.floor(time*(hurry?30:14));const dg=n=>String((s*7+n*13)%10);
- txt(dg(1)+dg(2)+'.'+dg(3),225,y0+59,42,blink?'#5a0a0a':'#ff2a1a','center','bold 42px "Courier New",monospace');
+ // 폭탄을 든 사람의 남은 시간
+ const hurry=rem<5000,blink=hurry&&Math.floor(time*8)%2,sec=Math.max(0,rem/1000);
+ txt((sec<10?'0':'')+sec.toFixed(1),225,y0+59,42,blink?'#5a0a0a':'#ff2a1a','center','bold 42px "Courier New",monospace');
  ctx.fillStyle=blink?'#ff2a1a':'#5a1a1a';circ(325,y0+58,7);
 }
 function drawGame(){
@@ -389,7 +391,7 @@ function drawGame(){
  const al=aliveOrder().length,tot=(R.order||[]).length;
  txt('방 '+code+'  ·  라운드 '+(R.round||1)+'  ·  생존 '+al+'/'+tot,16,28,15,'#ffd77a','left');
  drawSeats();
- const rem=play?ms(R.turnAt)+R.fuseLeft-est():0;
+ const rem=play?ms(R.turnAt)+tLeft(R,R.holder)-est():0;
  const booming=R.state==='boom'&&boomSeen!=null&&time-boomSeen<0.2;
  if(R.state!=='boom'||!booming&&time-boomSeen>1.2)drawBombBox(rem,me);
  if(play){
