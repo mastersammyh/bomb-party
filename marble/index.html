@@ -18,8 +18,8 @@ input,textarea{-webkit-user-select:text;user-select:text}
 .card{position:absolute;left:20px;right:20px;top:40px;bottom:30px;background:#2a1f5c;border:3px solid #7c6cf0;border-radius:18px;padding:18px 16px;pointer-events:auto;box-sizing:border-box;display:flex;flex-direction:column;box-shadow:0 10px 0 rgba(0,0,0,.35)}
 h1{margin:0;text-align:center;font-size:32px}
 .sub{text-align:center;color:#c8c0ff;font-size:14px;margin:6px 0 12px;font-weight:700}
-.names{flex:1;overflow-y:auto;display:grid;grid-template-columns:1fr 1fr;gap:8px;align-content:start;padding:2px}
-.nm{display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.08);border-radius:10px;padding:4px 6px}
+.names{flex:1;overflow-y:auto;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);overflow-x:hidden;gap:8px;align-content:start;padding:2px}
+.nm{min-width:0;display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.08);border-radius:10px;padding:4px 6px}
 .dot{width:22px;height:22px;border-radius:50%;flex:none;box-shadow:inset -3px -3px 0 rgba(0,0,0,.25),inset 2px 2px 0 rgba(255,255,255,.4)}
 .nm input{flex:1;min-width:0;height:36px;border:0;border-radius:8px;background:#fff;color:#2a1f5c;font:inherit;font-weight:800;font-size:16px;padding:0 8px}
 .row{display:flex;gap:10px;justify-content:center;align-items:center;margin-top:12px}
