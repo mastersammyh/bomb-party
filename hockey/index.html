@@ -67,7 +67,7 @@ input:focus-visible,.ub:focus-visible,#quit:focus-visible{outline:3px solid #ffb
     <li><span>👥</span><span>들어온 순서대로 레드·블루 팀 (팀당 최대 3명)</span></li>
     <li><span>🥏</span><span>인원이 많을수록 퍽이 늘어나요: 2명 1개 · 4명 2개 · 6명 3개</span></li>
     <li><span>☝️</span><span>손가락으로 말렛을 끌어 상대 골대에 넣어요</span></li>
-    <li><span>🏆</span><span>먼저 12점 내는 팀 승리</span></li>
+    <li><span>⏱️</span><span>경기 시간 15초 · 끝났을 때 점수가 높은 팀 승리 (12점 먼저 내면 바로 승리)</span></li>
    </ul>
   </div>
  </div>
@@ -127,6 +127,8 @@ function sfx(k){if(!AC)return;try{
  else if(k==='wall'){tone('triangle',300,200,0.04,0.08);}
  else if(k==='hoof'){const n=performance.now();if(n-(sfx.lh||0)<45)return;sfx.lh=n;noise(0.05,'lowpass',700,0.28);tone('triangle',180,90,0.05,0.1);}
  else if(k==='jump'){tone('triangle',300,700,0.18,0.15);}
+ else if(k==='cd'){tone('square',1000,1000,0.18,0.16);}
+ else if(k==='end'){tone('square',1500,1500,0.13,0.2);tone('square',1500,1500,0.38,0.2,0.18);}
  else if(k==='go'){noise(0.35,'lowpass',1400,0.9);tone('triangle',160,40,0.25,0.4);}
 }catch(e){}}
 const vib=p=>{try{navigator.vibrate&&navigator.vibrate(p);}catch(e){}};
@@ -253,7 +255,7 @@ async function TX(fn){
  const res=await fn(tx);if(up&&SOLO)onRoom(up.__set||applyUpd(clone(R),up));return res;
 }
 /* ---------- 테이블 하키 규칙 ---------- */
-const TL=18,TR_=432,TT=70,TB=786,CY=(TT+TB)/2,GW=170,GX1=225-GW/2,GX2=225+GW/2,RP=15,RM=27,WIN=12,COUNT_MS=3000;
+const TL=18,TR_=432,TT=70,TB=786,CY=(TT+TB)/2,GW=170,GX1=225-GW/2,GX2=225+GW/2,RP=15,RM=27,WIN=12,COUNT_MS=3000,GAME_MS=15000;
 const TEAMC=['#e8402a','#2f7ad0'],TEAMN=['🔴 레드','🔵 블루'];
 const newSeed=()=>Math.floor(Math.random()*2e9)+1;
 const nPucks=n=>n<=2?1:n<=4?2:3;
@@ -375,7 +377,7 @@ function onRoom(d){
   if(d.g&&d.g.n!==lastG){lastG=d.g.n;goalFlash=1.4;goalTeam=d.g.t;sfx(d.g.t===myTeam()?'win':'bad');vib(d.g.t===myTeam()?60:[80,40,80]);
    for(let k=0;k<24;k++)parts.push({k:'star',x:225,y:400,vx:rnd(-260,260),vy:rnd(-300,60),life:0.9,max:0.9,r:5,c:TEAMC[d.g.t]});}
  }
- if(d.state==='end'&&lastState!=='end'){sfx('win');for(let k=0;k<30;k++)parts.push({k:'star',x:225,y:300,vx:rnd(-240,240),vy:rnd(-320,-40),life:1.2,max:1.2,r:6,c:TEAMC[d.winner]||'#fff'});}
+ if(d.state==='end'&&lastState!=='end'){endBeepOnce();if(d.winner>=0)setTimeout(()=>sfx('win'),450);for(let k=0;k<30;k++)parts.push({k:'star',x:225,y:300,vx:rnd(-240,240),vy:rnd(-320,-40),life:1.2,max:1.2,r:6,c:TEAMC[d.winner]||'#fff'});}
  lastState=d.state;
  syncScreens();
 }
@@ -394,14 +396,23 @@ function stepMy(dt){
  if(SOLO)return;const now=est();
  if(now-my.sent>(iSim()?120:160)&&(Math.abs(my.x-my.lx)>1.5||Math.abs(my.y-my.ly)>1.5||now-my.sent>1500)){my.sent=now;my.lx=my.x;my.ly=my.y;writeP(uid,{m:[Math.round(my.x),Math.round(my.y),Math.round(my.vx),Math.round(my.vy),Math.round(now)]});}
 }
-let lastCount=null,endTry=null;
+let lastCount=null,endTry=null,lastLeft=null,endBeep=null;
+function endBeepOnce(){if(endBeep===gameSeed)return;endBeep=gameSeed;sfx('end');vib([120,60,200]);}
 window.__dbg=()=>({R,pucks,mallets,my,bots,team:myTeam()});
 function watch(dt){
  if(!R||R.state!=='play'||(!fb&&!SOLO))return;
  const now=est(),st=startMs();
  if(inGame(uid))for(let left=dt;left>1e-6;left-=1/120)stepMy(Math.min(1/120,left));
  if(now<st){const n=Math.ceil((st-now)/1000);if(n!==lastCount){lastCount=n;sfx('tick');}return;}
- if(lastCount!==0){lastCount=0;sfx('go');}
+ if(lastCount!==0){lastCount=0;lastLeft=null;sfx('go');}
+ const left=st+GAME_MS-now;
+ if(left<=3000&&left>0){const n=Math.ceil(left/1000);if(n!==lastLeft){lastLeft=n;sfx('cd');vib(40);}}
+ if(left<=0){endBeepOnce();
+  // 시간 종료: 시뮬 담당이 결과 기록 (담당이 없으면 3초 뒤 누구나)
+  if((iSim()||left<-3000)&&endTry!==gameSeed){endTry=gameSeed;const sc=R.sc||[0,0],w=sc[0]>sc[1]?0:sc[1]>sc[0]?1:-1;
+   if(SOLO)writeRoom({state:'end',winner:w,updatedAt:NOW()});
+   else TX(async tx=>{const s=await tx.get(ref(code)),d=s.data();if(!d||d.state!=='play'||d.seed!==gameSeed)return;const c=d.sc||[0,0];tx.update(ref(code),{state:'end',winner:c[0]>c[1]?0:c[1]>c[0]?1:-1,updatedAt:NOW()});}).catch(()=>{endTry=null;});}
+  return;}
  for(let left=dt;left>1e-6;left-=1/120){const h=Math.min(1/120,left);botStep(h);puckStep(h,iSim());if(!R||R.state!=='play')return;}
  publish(false);
 }
@@ -439,18 +450,22 @@ function drawGame(){
  const sc=R.sc||[0,0],mt=myTeam()<0?0:myTeam(),ot=1-mt;
  ctx.fillStyle=TEAMC[mt];rr(12,10,140,38,10);ctx.fill();txt(TEAMN[mt]+(myTeam()>=0?' (우리)':''),82,22,12,'#fff');txt(String(sc[mt]),82,39,18,'#fff','center','bold 18px Georgia');
  ctx.fillStyle=TEAMC[ot];rr(246,10,140,38,10);ctx.fill();txt(TEAMN[ot],316,22,12,'#fff');txt(String(sc[ot]),316,39,18,'#fff','center','bold 18px Georgia');
- txt(WIN+'점 먼저',199,22,12,'#ffd77a');txt('퍽 '+(R.np||pucks.length)+'개',199,40,12,'#c8d8f0');
+ const left=play?Math.max(0,Math.min(GAME_MS,st+GAME_MS-now)):0,ls=Math.ceil(left/1000);
+ txt('⏱ '+ls,199,24,20,left<=3000&&play?'#ff5a4a':'#fff','center','bold 20px Georgia');txt(WIN+'점 · 퍽 '+(R.np||pucks.length)+'개',199,45,11,'#c8d8f0');
  if(!inGame(uid)&&play)txt('이번 판은 구경해요 · 다음 판부터 참가',225,400,15,'#1a2a40');
  if(play&&now<st){const n=Math.ceil((st-now)/1000),f=((st-now)%1000)/1000;ctx.save();ctx.translate(225,CY);ctx.scale(1+f*0.4,1+f*0.4);txt(String(n),0,0,100,'#1a2a40','center','bold 100px Georgia');ctx.restore();txt('손가락으로 말렛을 끌어서 퍽을 쳐요!',225,CY+80,15,'#1a2a40');}
- if(goalFlash>0){ctx.globalAlpha=Math.min(1,goalFlash*1.5);ctx.fillStyle=TEAMC[goalTeam];rr(60,CY-50,330,100,20);ctx.fill();txt('GOAL!',225,CY-14,40,'#fff','center','bold 40px Georgia');txt(TEAMN[goalTeam]+' 득점'+(goalTeam===myTeam()?' 🎉':''),225,CY+26,18,'#fff');ctx.globalAlpha=1;}
+ if(play&&now>=st){const left=st+GAME_MS-now;
+  if(left<=3000&&left>0){const n=Math.ceil(left/1000),f=(left%1000)/1000;ctx.save();ctx.globalAlpha=0.35+0.65*f;ctx.translate(225,CY);ctx.scale(1+f*0.6,1+f*0.6);txt(String(n),0,0,150,'#e8322a','center','bold 150px Georgia');ctx.restore();}
+  else if(left<=0){ctx.fillStyle='rgba(10,10,20,.55)';rr(45,CY-55,360,110,20);ctx.fill();txt('게임 종료!',225,CY,48,'#fff','center','bold 48px Georgia');}}
+ if(goalFlash>0&&!(play&&now>=st+GAME_MS-3000)){ctx.globalAlpha=Math.min(1,goalFlash*1.5);ctx.fillStyle=TEAMC[goalTeam];rr(60,CY-50,330,100,20);ctx.fill();txt('GOAL!',225,CY-14,40,'#fff','center','bold 40px Georgia');txt(TEAMN[goalTeam]+' 득점'+(goalTeam===myTeam()?' 🎉':''),225,CY+26,18,'#fff');ctx.globalAlpha=1;}
  if(R.state==='end'){
   ctx.fillStyle='rgba(10,10,20,.6)';ctx.fillRect(0,0,W,H);poster(40,150,370,300);
   const w=R.winner;txt('🏆 경기 종료',225,190,24,'#5a1a08');
-  ctx.fillStyle=TEAMC[w]||'#888';rr(80,215,290,50,14);ctx.fill();txt((TEAMN[w]||'')+' 승리!',225,240,24,'#fff');
+  ctx.fillStyle=TEAMC[w]||'#888';rr(80,215,290,50,14);ctx.fill();txt(w>=0?(TEAMN[w]||'')+' 승리!':'🤝 무승부!',225,240,24,'#fff');
   txt((R.sc||[0,0])[0]+' : '+(R.sc||[0,0])[1],225,295,34,'#3a1a08','center','bold 34px Georgia');
   const names=t=>(R.order||[]).filter(u=>teamOf(u)===t).map(u=>nameOf(u)).join(', ');
   txt('🔴 '+names(0),225,340,13,'#6a3a18');txt('🔵 '+names(1),225,364,13,'#6a3a18');
-  txt(w===myTeam()?'우리 팀 승리! 🎉':myTeam()>=0?'다음엔 꼭 이겨요!':'',225,410,17,'#2a5a2a');
+  txt(w<0?'아깝다! 한 판 더?':w===myTeam()?'우리 팀 승리! 🎉':myTeam()>=0?'다음엔 꼭 이겨요!':'',225,410,17,'#2a5a2a');
  }
 }
 
