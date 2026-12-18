@@ -162,8 +162,8 @@ function update(dt){
   // 룰렛: 처음엔 빠르게, 점점 느려지다 멈춤
   const dur=2.6,t=Math.min(1,stT/dur),speed=24*(1-t)*(1-t)+0.5;const prev=Math.floor(drawSpin);drawSpin+=speed*dt;if(Math.floor(drawSpin)!==prev&&stT<dur)sfx('tick');
   if(stT>=dur){mode=drawFinal;if(!update.revealed){update.revealed=true;sfx('reveal');}}
-  if(stT>=dur+2){state='count';stT=0;update.revealed=false;}
   if(stT<dur)mode=(Math.floor(drawSpin)%2?'last':'first');
+  if(stT>=dur+2){mode=drawFinal;state='count';stT=0;update.revealed=false;}
  }
  if(state==='count'){const n=Math.ceil(3-stT);if(n!==update.n&&n>0){update.n=n;sfx('beep');}if(stT>=3){state='race';stT=0;gateOpen=true;sfx('go');update.n=null;}}
  if(state==='count'||state==='race'){
