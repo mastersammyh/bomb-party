@@ -42,7 +42,7 @@ input:focus-visible,.ub:focus-visible{outline:3px solid #ffd23a;outline-offset:2
   <p class="sub">구슬을 굴려 순위를 정해요 · 2~12명</p>
   <div class="names" id="names"></div>
   <div class="row"><button class="ub sm" id="minus" aria-label="한 명 빼기">−</button><span class="cnt" id="cnt">6명</span><button class="ub sm" id="plus" aria-label="한 명 더하기">+</button></div>
-  <p class="rule">🎰 출발 전에 룰렛이 규칙을 정해요<br><b>먼저 도착하면 1등</b> 또는 <b>꼴찌로 들어오면 1등</b>!</p>
+  <p class="rule">🗺 맵 5개 중 하나가 무작위로 나와요 · 마지막 관문도 매번 달라요<br>🎰 출발 전에 룰렛이 규칙을 정해요<br><b>먼저 도착하면 1등</b> 또는 <b>꼴찌로 들어오면 1등</b>!</p>
   <div class="row"><button class="ub go" id="go">🎰 규칙 뽑고 출발!</button></div>
   <a class="back" href="../">💣 파티 게임 처음으로</a>
  </div>
@@ -87,30 +87,42 @@ $('go').onclick=()=>{initAudio();names=names.map((n,i)=>n||(i+1)+'번');saveName
 
 /* ---------- 코스 ---------- */
 const WL=18,WR=W-18,FINISH=3300,R0=9;
-let segs=[],pegs=[],spins=[];
-function buildCourse(){
- segs=[];pegs=[];spins=[];
+let segs=[],pegs=[],spins=[],movers=[],gate=null,mapId=0,obs='spin',obsShown=false,obsBanner=0;
+const MAPS=[
+ {name:'🌌 은하수',bg:['#1b1440','#2a1a5c'],ramp:'#5ad0ff',wall:'#7c6cf0',peg:'#e0dcff',spin:'#ffc53d'},
+ {name:'🌋 화산 계곡',bg:['#2a0a08','#5a1a0a'],ramp:'#ff7a3d',wall:'#a8321e',peg:'#ffd2b0',spin:'#ffd23a'},
+ {name:'❄️ 얼음 미끄럼틀',bg:['#0a2440','#1a4a70'],ramp:'#bfefff',wall:'#4aa0d8',peg:'#ffffff',spin:'#7fd8ff'},
+ {name:'🌵 서부 협곡',bg:['#3a200e','#6a3a18'],ramp:'#e0a060',wall:'#8a5228',peg:'#ffe9c0',spin:'#2ec27e'},
+ {name:'🍭 사탕 공장',bg:['#3a0a3a','#6a1a5a'],ramp:'#ff8ad8',wall:'#b05cff',peg:'#fff0fa',spin:'#7fffb0'},
+];
+const OBS={spin:'🌀 회전문',bumpers:'💥 범퍼 쌍',slide:'↔️ 움직이는 막대',gate:'🚪 여닫는 문'};
+function buildCourse(id,ob){
+ segs=[];pegs=[];spins=[];movers=[];gate=null;mapId=id;obs=ob;obsShown=false;obsBanner=0;
  const S=(x1,y1,x2,y2,k)=>segs.push({x1,y1,x2,y2,k:k||'ramp'});
+ const pins=(y0,rows,gx,r)=>{gx=gx||52;for(let i=0;i<rows;i++){const y=y0+i*46,off=i%2?gx/2:0;for(let x=WL+22+off;x<WR-10;x+=gx)pegs.push({x,y,r:r||5});}return y0+rows*46;};
+ const zig=(y0,n,sp,drop,gap)=>{gap=gap||70;for(let i=0;i<n;i++){const y=y0+i*sp;if(i%2)S(WR,y,WL+gap,y+drop);else S(WL,y,WR-gap,y+drop);}return y0+(n-1)*sp+drop+40;};
+ const spinF=(y0,n,len,w)=>{for(let i=0;i<n;i++){const y=y0+i*120;spins.push({x:i%2?320:130,y,len:len||72,a:Math.random()*3,w:(w||2.6)*(i%2?-1:1)});pegs.push({x:i%2?60:390,y:y-30,r:6});pegs.push({x:225+(i%2?40:-40),y:y+50,r:6});}return y0+n*120;};
+ const bumpF=(y0,rows)=>{for(let i=0;i<rows;i++){const y=y0+i*110,xs=i%2?[150,300]:[90,225,360];xs.forEach(x=>pegs.push({x,y,r:17,bump:true}));for(let x=WL+40+(i%2?0:26);x<WR-20;x+=52)pegs.push({x,y:y+55,r:4});}return y0+rows*110;};
  // 출발 상자 + 문
  S(WL,40,170,150,'wall');S(WR,40,280,150,'wall');
- // 1구간: 핀 숲
- for(let r=0;r<10;r++){const y=210+r*46,off=r%2?26:0;for(let x=WL+22+off;x<WR-10;x+=52)pegs.push({x,y,r:5});}
- // 2구간: 지그재그 경사로
- for(let i=0;i<5;i++){const y=720+i*125;if(i%2)S(WR,y,WL+70,y+105);else S(WL,y,WR-70,y+105);}
- // 3구간: 회전 막대
- [[130,1360,1],[320,1480,-1],[130,1600,1],[320,1720,-1],[225,1840,1]].forEach(([x,y,d])=>spins.push({x,y,len:72,a:Math.random()*3,w:2.6*d}));
- for(let r=0;r<6;r++){const y=1330+r*100;pegs.push({x:r%2?60:390,y,r:6});pegs.push({x:225+(r%2?40:-40),y:y+50,r:6});}
- // 4구간: 범퍼
- [[90,1960],[225,1990],[360,1960],[150,2080],[300,2080],[80,2190],[225,2210],[370,2190],[150,2310],[300,2310]].forEach(([x,y])=>pegs.push({x,y,r:17,bump:true}));
- for(let r=0;r<3;r++)for(let x=WL+40+(r%2?26:0);x<WR-20;x+=52)pegs.push({x,y:2030+r*110,r:4});
- // 5구간: 가파른 지그재그
- for(let i=0;i<5;i++){const y=2420+i*110;if(i%2)S(WR,y,WL+60,y+95);else S(WL,y,WR-60,y+95);}
+ if(id===0){pins(210,10);zig(720,5,125,105);spinF(1360,5);bumpF(1960,4);zig(2420,5,110,95,60);}
+ else if(id===1){bumpF(210,4);spinF(700,4,70,3);zig(1200,4,125,105);bumpF(1720,4);pins(2180,6);zig(2500,4,110,95,60);}
+ else if(id===2){zig(210,3,230,190);pins(960,8);zig(1380,3,230,190);spinF(2120,3);zig(2520,4,100,90,60);}
+ else if(id===3){zig(200,6,110,95,55);pins(900,10,44);zig(1400,5,110,95,55);pins(1980,4);[[110,2200],[225,2230],[340,2200]].forEach(([x,y])=>pegs.push({x,y,r:17,bump:true}));zig(2300,5,120,100,60);}
+ else{spinF(210,6,72,3);pins(960,6);spinF(1280,6,80,2.2);bumpF(2040,3);zig(2420,4,120,100,60);}
  // 깔때기 → 한 줄로 결승선 통과
  S(WL,2980,205,3200,'wall');S(WR,2980,245,3200,'wall');
  S(205,3200,205,3270,'wall');S(245,3200,245,3270,'wall');
+ // 마지막 관문 (무작위)
+ if(ob==='spin')spins.push({x:225,y:3110,len:55,a:Math.random()*3,w:3.2,last:true});
+ else if(ob==='bumpers'){pegs.push({x:185,y:3070,r:15,bump:true});pegs.push({x:265,y:3070,r:15,bump:true});}
+ else if(ob==='slide')movers.push({x0:225,y:3050,len:45,amp:80,w:2.2,ph:Math.random()*6});
+ else gate={x1:198,x2:252,y:3192,per:1.5,t:Math.random()*1.5};
  // 도착 후 모이는 곳
  S(WL,3420,WR,3500,'wall');
 }
+function moverPos(m){const c=m.x0+m.amp*Math.sin(m.ph);return[c-m.len,c+m.len,m.amp*m.w*Math.cos(m.ph)];}
+function gateClosed(){return gate&&(gate.t%gate.per)<gate.per*0.5;}
 /* ---------- 구슬 물리 ---------- */
 const G=980,E=0.45;
 let M=[],gateOpen=false;
@@ -127,6 +139,8 @@ function segHit(m,x1,y1,x2,y2,vel){
 }
 function physStep(dt){
  for(const s of spins)s.a+=s.w*dt;
+ for(const mv of movers)mv.ph+=mv.w*dt;
+ if(gate)gate.t+=dt;
  for(const m of M){if(m.done)continue;
   m.vy+=G*dt;const sp=Math.hypot(m.vx,m.vy);if(sp>900){m.vx*=900/sp;m.vy*=900/sp;}
   m.x+=m.vx*dt;m.y+=m.vy*dt;m.rot+=m.vx*dt/m.r;
@@ -135,6 +149,8 @@ function physStep(dt){
   for(const s of segs)if(Math.abs(m.y-(s.y1+s.y2)/2)<Math.abs(s.y2-s.y1)/2+30)segHit(m,s.x1,s.y1,s.x2,s.y2);
   for(const p of pegs)if(Math.abs(m.y-p.y)<30&&collide(m,p.x,p.y,p.r,0,0,p.bump?1.15:0.5)&&p.bump){p.hit=0.25;}
   for(const s of spins)if(Math.abs(m.y-s.y)<s.len+12){const c=Math.cos(s.a)*s.len,si=Math.sin(s.a)*s.len;segHit(m,s.x-c,s.y-si,s.x+c,s.y+si,(px,py)=>[-(py-s.y)*s.w,(px-s.x)*s.w]);}
+  for(const mv of movers)if(Math.abs(m.y-mv.y)<20){const [x1,x2,v]=moverPos(mv);segHit(m,x1,mv.y,x2,mv.y,()=>[v,0]);}
+  if(gateClosed()&&Math.abs(m.y-gate.y)<20)segHit(m,gate.x1,gate.y,gate.x2,gate.y);
  }
  for(let i=0;i<M.length;i++)for(let j=i+1;j<M.length;j++){const a=M[i],b=M[j];const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy),min=a.r+b.r;if(d>=min||d===0)continue;
   const nx=dx/d,ny=dy/d,ov=(min-d)/2;a.x-=nx*ov;a.y-=ny*ov;b.x+=nx*ov;b.y+=ny*ov;const vn=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;if(vn<0){const k=-(1+0.6)*vn/2;a.vx-=k*nx;a.vy-=k*ny;b.vx+=k*nx;b.vy+=k*ny;}}
@@ -144,7 +160,7 @@ function physStep(dt){
 let state='setup',stT=0,time=0,raceT=0,mode='first',order=[],camY=0,camTarget=0,drawSpin=0,drawFinal='first',parts=[],confettiDone=false;
 const MODES={first:{icon:'🏁',t:'먼저 도착하면 1등!',s:'가장 빨리 들어오는 구슬이 우승'},last:{icon:'🐢',t:'꼴찌로 들어오면 1등!',s:'가장 늦게 들어오는 구슬이 우승'}};
 function startDraw(){
- $('setup').hidden=true;buildCourse();
+ $('setup').hidden=true;buildCourse(Math.floor(Math.random()*MAPS.length),pick(Object.keys(OBS)));
  drawFinal=Math.random()<0.5?'first':'last';state='draw';stT=0;drawSpin=0;
  M=names.map((n,i)=>({name:n,col:COLS[i],i,x:0,y:0,vx:0,vy:0,r:R0,rot:Math.random()*6,done:false,fin:null,still:0}));
  // 출발 상자에 무작위로 배치
@@ -152,12 +168,14 @@ function startDraw(){
  const sh=slots.sort(()=>Math.random()-0.5);M.forEach((m,k)=>{m.x=sh[k][0]+rnd(-4,4);m.y=sh[k][1];});
  gateOpen=false;order=[];camY=0;camTarget=0;raceT=0;parts=[];confettiDone=false;
 }
+function pick(a){return a[Math.floor(Math.random()*a.length)];}
 function progress(m){return m.fin!=null?FINISH+1000-m.fin:m.y;}
 function liveRank(){return [...M].sort((a,b)=>progress(b)-progress(a));}
 function update(dt){
  time+=dt;stT+=dt;
  for(const p of parts){p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=500*dt;p.rot+=dt*8;}parts=parts.filter(p=>p.life>0);
  for(const p of pegs)if(p.hit)p.hit=Math.max(0,p.hit-dt);
+ obsBanner=Math.max(0,obsBanner-dt);
  if(state==='draw'){
   // 룰렛: 처음엔 빠르게, 점점 느려지다 멈춤
   const dur=2.6,t=Math.min(1,stT/dur),speed=24*(1-t)*(1-t)+0.5;const prev=Math.floor(drawSpin);drawSpin+=speed*dt;if(Math.floor(drawSpin)!==prev&&stT<dur)sfx('tick');
@@ -171,6 +189,7 @@ function update(dt){
   if(state==='race'){raceT+=dt;
    for(const m of M){if(m.fin==null&&m.y>FINISH){m.fin=raceT;order.push(m);sfx('finish');for(let k=0;k<8;k++)parts.push({x:m.x,y:FINISH,vx:rnd(-160,160),vy:rnd(-220,-40),life:0.8,c:m.col,rot:0,s:4});}
     if(m.fin!=null&&m.y>FINISH+260)m.done=true;
+    if(!obsShown&&m.y>2650){obsShown=true;obsBanner=2.8;sfx('reveal');}
     // 끼어서 안 움직이는 구슬은 살짝 흔들기
     if(m.fin==null){if(Math.hypot(m.vx,m.vy)<25){m.still+=dt;if(m.still>1.2){m.vx=rnd(-220,220);m.vy=-160;m.still=0;}}else m.still=0;}}
    if(order.length===M.length||raceT>120){for(const m of liveRank())if(m.fin==null){m.fin=raceT+1;order.push(m);}state='result';stT=0;sfx('win');}
@@ -192,21 +211,24 @@ function drawMarble(m,x,y,r){
 }
 function shade(hex,p){const n=parseInt(hex.slice(1),16);let r=n>>16,g=n>>8&255,b=n&255;const f=v=>Math.round(clamp(p<0?v*(1+p):v+(255-v)*p,0,255));return'rgb('+f(r)+','+f(g)+','+f(b)+')';}
 function drawCourse(){
- const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#1b1440');g.addColorStop(1,'#2a1a5c');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+ const T=MAPS[mapId];const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,T.bg[0]);g.addColorStop(1,T.bg[1]);ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
  ctx.save();ctx.translate(0,-camY);
  const y0=camY-40,y1=camY+H+40;
  // 구간 바닥 무늬
  ctx.fillStyle='rgba(255,255,255,.035)';for(let y=Math.floor(y0/80)*80;y<y1;y+=80)ctx.fillRect(WL,y,WR-WL,40);
  // 벽
- ctx.fillStyle='#3e3290';ctx.fillRect(0,y0,WL,y1-y0);ctx.fillRect(WR,y0,W-WR,y1-y0);ctx.fillStyle='#7c6cf0';ctx.fillRect(WL-3,y0,3,y1-y0);ctx.fillRect(WR,y0,3,y1-y0);
+ ctx.fillStyle='rgba(0,0,0,.35)';ctx.fillRect(0,y0,WL,y1-y0);ctx.fillRect(WR,y0,W-WR,y1-y0);ctx.fillStyle=T.wall;ctx.fillRect(WL-3,y0,3,y1-y0);ctx.fillRect(WR,y0,3,y1-y0);
  // 출발 상자 문
  if(!gateOpen){ctx.strokeStyle='#ffd23a';ctx.lineWidth=6;ctx.beginPath();ctx.moveTo(170,150);ctx.lineTo(280,150);ctx.stroke();}
  txt('START',225,24,16,'rgba(255,255,255,.5)','center','bold 16px Georgia');
  // 경사로·벽
  ctx.lineCap='round';
- for(const s of segs){if(Math.max(s.y1,s.y2)<y0||Math.min(s.y1,s.y2)>y1)continue;ctx.strokeStyle=s.k==='wall'?'#7c6cf0':'#5ad0ff';ctx.lineWidth=s.k==='wall'?7:8;ctx.beginPath();ctx.moveTo(s.x1,s.y1);ctx.lineTo(s.x2,s.y2);ctx.stroke();ctx.strokeStyle='rgba(255,255,255,.35)';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(s.x1,s.y1-2);ctx.lineTo(s.x2,s.y2-2);ctx.stroke();}
- for(const p of pegs){if(p.y<y0||p.y>y1)continue;if(p.bump){const h=p.hit||0;ctx.fillStyle=h?'#fff':'#ff4da6';circ(p.x,p.y,p.r+h*20);ctx.fillStyle='#ffd23a';circ(p.x,p.y,p.r*0.55);}else{ctx.fillStyle='#e0dcff';circ(p.x,p.y,p.r);}}
- for(const s of spins){if(s.y<y0-80||s.y>y1+80)continue;const c=Math.cos(s.a)*s.len,si=Math.sin(s.a)*s.len;ctx.strokeStyle='#ffc53d';ctx.lineWidth=9;ctx.beginPath();ctx.moveTo(s.x-c,s.y-si);ctx.lineTo(s.x+c,s.y+si);ctx.stroke();ctx.fillStyle='#fff';circ(s.x,s.y,6);}
+ for(const s of segs){if(Math.max(s.y1,s.y2)<y0||Math.min(s.y1,s.y2)>y1)continue;ctx.strokeStyle=s.k==='wall'?T.wall:T.ramp;ctx.lineWidth=s.k==='wall'?7:8;ctx.beginPath();ctx.moveTo(s.x1,s.y1);ctx.lineTo(s.x2,s.y2);ctx.stroke();ctx.strokeStyle='rgba(255,255,255,.35)';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(s.x1,s.y1-2);ctx.lineTo(s.x2,s.y2-2);ctx.stroke();}
+ for(const p of pegs){if(p.y<y0||p.y>y1)continue;if(p.bump){const h=p.hit||0;ctx.fillStyle=h?'#fff':'#ff4da6';circ(p.x,p.y,p.r+h*20);ctx.fillStyle='#ffd23a';circ(p.x,p.y,p.r*0.55);}else{ctx.fillStyle=T.peg;circ(p.x,p.y,p.r);}}
+ for(const s of spins){if(s.y<y0-80||s.y>y1+80)continue;const c=Math.cos(s.a)*s.len,si=Math.sin(s.a)*s.len;ctx.strokeStyle=s.last?'#ff4d4d':T.spin;ctx.lineWidth=s.last?11:9;ctx.beginPath();ctx.moveTo(s.x-c,s.y-si);ctx.lineTo(s.x+c,s.y+si);ctx.stroke();ctx.fillStyle='#fff';circ(s.x,s.y,6);}
+ for(const mv of movers){if(mv.y<y0||mv.y>y1)continue;const [x1,x2]=moverPos(mv);ctx.strokeStyle='#ff4d4d';ctx.lineWidth=11;ctx.beginPath();ctx.moveTo(x1,mv.y);ctx.lineTo(x2,mv.y);ctx.stroke();}
+ if(gate&&gate.y>y0&&gate.y<y1){const cl=gateClosed();ctx.strokeStyle=cl?'#ff4d4d':'rgba(127,255,176,.5)';ctx.lineWidth=8;ctx.beginPath();ctx.moveTo(gate.x1,gate.y);ctx.lineTo(cl?gate.x2:gate.x1+8,gate.y-(cl?0:20));ctx.stroke();ctx.fillStyle='#fff';circ(gate.x1,gate.y,5);}
+ if(obsShown&&3000>y0&&3000<y1)txt('마지막 관문 '+OBS[obs],225,2990,13,'#ffd23a','center',null,3);
  ctx.lineCap='butt';
  // 결승선
  if(FINISH>y0&&FINISH<y1){for(let x=150,k=0;x<300;x+=10,k++){ctx.fillStyle=k%2?'#111':'#fff';ctx.fillRect(x,FINISH-5,10,5);ctx.fillStyle=k%2?'#fff':'#111';ctx.fillRect(x,FINISH,10,5);}txt('FINISH',225,FINISH+28,16,'#ffd23a','center','bold 16px Georgia');}
@@ -220,7 +242,8 @@ function drawHUD(){
  const md=MODES[mode];
  ctx.fillStyle='rgba(12,8,34,.85)';ctx.fillRect(0,0,W,56);
  txt(md.icon+' '+md.t,W/2,20,18,mode==='last'?'#ffb84d':'#7fffb0');
- txt(state==='race'?raceT.toFixed(1)+'초 · 도착 '+order.length+'/'+M.length:'출발 준비',W/2,42,13,'#c8c0ff');
+ txt(MAPS[mapId].name+'  ·  '+(state==='race'?raceT.toFixed(1)+'초 · 도착 '+order.length+'/'+M.length:'출발 준비'),W/2,42,13,'#c8c0ff');
+ if(obsBanner>0){const a=Math.min(1,obsBanner*2,(2.8-obsBanner)*4);ctx.globalAlpha=a;ctx.fillStyle='rgba(200,30,30,.92)';rr(40,H-130,W-80,64,16);ctx.fill();txt('⚠️ 마지막 관문 등장!',W/2,H-110,15,'#ffe9a0');txt(OBS[obs],W/2,H-86,22,'#fff');ctx.globalAlpha=1;}
  // 오른쪽 미니맵
  const mx=W-12,my0=70,mh=H-150;ctx.fillStyle='rgba(255,255,255,.15)';rr(mx-3,my0,6,mh,3);ctx.fill();
  for(const m of M){const p=clamp(m.y/FINISH,0,1);ctx.fillStyle=m.col;circ(mx,my0+p*mh,5);}
@@ -236,6 +259,7 @@ function drawHUD(){
 function drawDraw(){
  drawCourse();ctx.fillStyle='rgba(12,8,34,.75)';ctx.fillRect(0,0,W,H);
  const t=stT,done=t>=2.6,md=MODES[mode];
+ txt('🗺 맵: '+MAPS[mapId].name,W/2,180,18,'#ffe9a0');
  txt('🎰 이번 판의 규칙은?',W/2,230,24,'#fff');
  const sc2=done?1+Math.max(0,0.25-(t-2.6))*1.2:1;
  ctx.save();ctx.translate(W/2,370);ctx.scale(sc2,sc2);
@@ -246,7 +270,7 @@ function drawDraw(){
 function drawResult(){
  drawCourse();ctx.fillStyle='rgba(12,8,34,.8)';ctx.fillRect(0,0,W,H);
  const rk=mode==='first'?order:[...order].reverse(),md=MODES[mode];
- txt('🏆 최종 순위',W/2,70,28,'#fff');
+ txt('🏆 최종 순위',W/2,62,28,'#fff');txt(MAPS[mapId].name+' · 마지막 관문 '+OBS[obs],W/2,140,12,'#c8c0ff');
  ctx.fillStyle=mode==='last'?'#ff9f1a':'#2ec27e';rr(W/2-130,92,260,30,15);ctx.fill();txt(md.icon+' '+md.t,W/2,107,15,'#fff');
  // 시상대
  const pod=[[0,W/2,250,90],[1,W/2-120,280,60],[2,W/2+120,300,40]];
