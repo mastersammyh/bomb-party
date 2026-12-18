@@ -209,7 +209,7 @@ async function createRoom(){
  throw new Error('busy');
 }
 async function joinRoom(c){
- return F.runTransaction(fs,async tx=>{const s=await tx.get(ref(c));if(!s.exists())return'none';const d=s.data(),P=d.players||{};
+ return F.runTransaction(fs,async tx=>{const s=await tx.get(ref(c));if(!s.exists())return'none';const d=s.data(),P=d.players||{};if(d.game==='race')return'wrong';
   if(P[uid]){tx.update(ref(c),{['players.'+uid+'.nick']:nick||NONAME,['players.'+uid+'.hb']:NOW(),updatedAt:NOW()});return'ok';}
   if(Object.keys(P).length>=6)return'full';
   const used=new Set(Object.values(P).map(p=>p.seat));let seat=0;while(used.has(seat))seat++;
@@ -478,7 +478,7 @@ const needNick=()=>{if(nick)return false;$('hmsg').textContent='먼저 내 이�
 const ready=()=>{if(fb)return true;$('hmsg').textContent=fbErr||'서버 연결 중이에요. 잠시 후 다시 눌러 주세요';return false;};
 $('create').addEventListener('click',async()=>{initAudio();if(needNick()||!ready())return;$('hmsg').textContent='방 만드는 중…';try{const c=await createRoom();$('hmsg').textContent='';enterRoom(c);}catch(e){$('hmsg').textContent=errMsg(e);}});
 async function doJoin(c){if(!/^\d{4}$/.test(c)){$('hmsg').textContent='방 코드 4자리를 넣어 주세요';return;}if(needNick()||!ready())return;$('hmsg').textContent='들어가는 중…';
- try{const r=await joinRoom(c);if(r==='ok'){$('hmsg').textContent='';enterRoom(c);}else $('hmsg').textContent=r==='full'?'방이 꽉 찼어요 (최대 6명)':'그런 방이 없어요. 코드를 확인해 주세요';}catch(e){$('hmsg').textContent=errMsg(e);}}
+ try{const r=await joinRoom(c);if(r==='ok'){$('hmsg').textContent='';enterRoom(c);}else $('hmsg').textContent=r==='full'?'방이 꽉 찼어요 (최대 6명)':r==='wrong'?'이 코드는 달리기 대회 방이에요':'그런 방이 없어요. 코드를 확인해 주세요';}catch(e){$('hmsg').textContent=errMsg(e);}}
 $('join').addEventListener('click',()=>{initAudio();doJoin($('code').value);});
 $('solo').addEventListener('click',startSolo);
 $('share').addEventListener('click',async()=>{const url=location.origin+location.pathname+'?room='+code,t='💣 무법자 폭탄 돌리기 방 '+code+'! 같이 하자 👉 ';
