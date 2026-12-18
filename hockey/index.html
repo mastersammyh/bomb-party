@@ -224,7 +224,7 @@ function enterRoom(c){
  code=c;try{if(!SOLO)history.replaceState(null,'','?room='+c);}catch(e){}
  if(unsub)unsub();
  unsub=F.onSnapshot(ref(c),{includeMetadataChanges:false},snap=>{
-  if(!snap.exists()){if(snap.metadata.fromCache)return;leaveLocal('방이 사라졌어요');return;}
+  if(!snap.exists()){if(snap.metadata.fromCache)return;const c0=code;F.getDocFromServer(ref(c0)).then(x=>{if(!x.exists()&&code===c0)leaveLocal('방이 사라졌어요');}).catch(()=>{});return;}
   const d=snap.data({serverTimestamps:'estimate'});
   if(!(d.players||{})[uid]){leaveLocal('방에서 나왔어요');return;}
   if(ping&&!snap.metadata.hasPendingWrites){const hb=ms(snap.data().players[uid].hb);if(hb&&hb!==ping.prev){const t1=Date.now(),rtt=t1-ping.t0;if(rtt<bestRtt){bestRtt=rtt;offset=hb-(ping.t0+t1)/2;}ping=null;}}
