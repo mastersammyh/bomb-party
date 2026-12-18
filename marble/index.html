@@ -243,7 +243,7 @@ function drawHUD(){
  ctx.fillStyle='rgba(12,8,34,.85)';ctx.fillRect(0,0,W,56);
  txt(md.icon+' '+md.t,W/2,20,18,mode==='last'?'#ffb84d':'#7fffb0');
  txt(MAPS[mapId].name+'  ·  '+(state==='race'?raceT.toFixed(1)+'초 · 도착 '+order.length+'/'+M.length:'출발 준비'),W/2,42,13,'#c8c0ff');
- if(obsBanner>0){const a=Math.min(1,obsBanner*2,(2.8-obsBanner)*4);ctx.globalAlpha=a;ctx.fillStyle='rgba(200,30,30,.92)';rr(40,H-130,W-80,64,16);ctx.fill();txt('⚠️ 마지막 관문 등장!',W/2,H-110,15,'#ffe9a0');txt(OBS[obs],W/2,H-86,22,'#fff');ctx.globalAlpha=1;}
+
  // 오른쪽 미니맵
  const mx=W-12,my0=70,mh=H-150;ctx.fillStyle='rgba(255,255,255,.15)';rr(mx-3,my0,6,mh,3);ctx.fill();
  for(const m of M){const p=clamp(m.y/FINISH,0,1);ctx.fillStyle=m.col;circ(mx,my0+p*mh,5);}
@@ -255,6 +255,7 @@ function drawHUD(){
   txt(mode==='first'?'지금 1등 후보':'지금 꼴찌 후보',14,74,11,'#c8c0ff','left');
   show.forEach((m,i)=>{const y=94+i*22;ctx.fillStyle=m.col;circ(20,y,7);txt(fit(m.name,90,13)+(m.fin!=null?' ✓':''),32,y,13,'#fff','left');});
  }
+ if(obsBanner>0){const a=Math.min(1,obsBanner*2,(2.8-obsBanner)*4);ctx.globalAlpha=a;ctx.fillStyle='rgba(200,30,30,.92)';rr(30,62,W-60,64,16);ctx.fill();txt('⚠️ 마지막 관문 등장!',W/2,82,15,'#ffe9a0');txt(OBS[obs],W/2,106,22,'#fff');ctx.globalAlpha=1;}
 }
 function drawDraw(){
  drawCourse();ctx.fillStyle='rgba(12,8,34,.75)';ctx.fillRect(0,0,W,H);
