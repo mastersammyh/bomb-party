@@ -249,8 +249,8 @@ function drawResult(){
  txt('🏆 최종 순위',W/2,70,28,'#fff');
  ctx.fillStyle=mode==='last'?'#ff9f1a':'#2ec27e';rr(W/2-130,92,260,30,15);ctx.fill();txt(md.icon+' '+md.t,W/2,107,15,'#fff');
  // 시상대
- const pod=[[1,W/2,250,90],[0,W/2-120,280,60],[2,W/2+120,300,40]];
- for(const [ri,x,y,h] of pod){const m=rk[ri];if(!m)continue;const ped=[1,0,2].indexOf(ri);ctx.fillStyle=['#c0c8d0','#ffd23a','#d08a50'][ped];rr(x-50,y,100,h+30,8);ctx.fill();txt(String(ri+1),x,y+22,22,'rgba(0,0,0,.45)');drawMarble(m,x,y-22,20);txt(fit(m.name,100,15),x,y-56,15,'#fff','center',null,4);}
+ const pod=[[0,W/2,250,90],[1,W/2-120,280,60],[2,W/2+120,300,40]];
+ for(const [ri,x,y,h] of pod){const m=rk[ri];if(!m)continue;ctx.fillStyle=['#ffd23a','#c0c8d0','#d08a50'][ri];rr(x-50,y,100,h+30,8);ctx.fill();txt(String(ri+1),x,y+22,22,'rgba(0,0,0,.45)');drawMarble(m,x,y-22,20);txt(fit(m.name,100,15),x,y-56,15,'#fff','center',null,4);}
  const rest=rk.slice(3),cols=rest.length>5?2:1,cw=cols===2?190:300,x0=cols===2?35:75;
  rest.forEach((m,i)=>{const c=cols===2?Math.floor(i/5):0,r=cols===2?i%5:i,x=x0+c*(cw+10),y=380+r*40;ctx.fillStyle='rgba(255,255,255,.1)';rr(x,y,cw,32,8);ctx.fill();txt((i+4)+'위',x+24,y+16,14,'#c8c0ff');ctx.fillStyle=m.col;circ(x+54,y+16,9);txt(fit(m.name,cw-130,14),x+70,y+16,14,'#fff','left');txt(m.fin.toFixed(1)+'초',x+cw-10,y+16,12,'#c8c0ff','right');});
  btnR(BT.again,'🔁 한 판 더','#2ec27e');btnR(BT.edit,'✏️ 이름 바꾸기','#7c6cf0');
